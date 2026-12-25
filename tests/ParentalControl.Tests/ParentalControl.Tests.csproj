@@ -14,5 +14,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ParentalControl.Core\ParentalControl.Core.csproj" />
     <ProjectReference Include="..\..\src\ParentalControl.Admin\ParentalControl.Admin.csproj" />
+    <ProjectReference Include="..\..\src\ParentalControl.Service\ParentalControl.Service.csproj" />
   </ItemGroup>
 </Project>

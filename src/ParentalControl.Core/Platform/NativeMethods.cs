@@ -5,6 +5,7 @@ namespace ParentalControl.Core.Platform;
 internal static class NativeMethods
 {
     internal static readonly IntPtr WTS_CURRENT_SERVER_HANDLE = IntPtr.Zero;
+    internal const int WTS_SESSIONSTATE_LOCK = 0;
 
     [DllImport("wtsapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -149,9 +149,12 @@ public sealed class SessionTracker
         _activeSessions.TryRemove(sessionId, out _);
     }
 
-    public void TickAllSessions()
+    public void TickAllSessions() => TickAllSessions(DateTime.Now, SessionManager.IsInUse);
+
+    internal void Track(ActiveSession session) => _activeSessions[session.SessionId] = session;
+
+    internal void TickAllSessions(DateTime now, Func<int, bool> isInUse)
     {
-        var now = DateTime.Now;
         foreach (var (sessionId, session) in _activeSessions)
         {
             if (now < session.LastTick)
@@ -177,6 +180,13 @@ public sealed class SessionTracker
 
                 EventRepository.LogEvent(session.UserSid, EventType.CLOCK_TAMPER,
                     $"Clock went backwards: {session.LastTick:HH:mm:ss} → {now:HH:mm:ss}");
+                _activeSessions[sessionId] = session with { LastTick = now };
+                continue;
+            }
+
+            if (!isInUse(sessionId))
+            {
+                // Switched away or locked: move the clock on without charging the user.
                 _activeSessions[sessionId] = session with { LastTick = now };
                 continue;
             }

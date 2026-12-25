@@ -74,6 +74,11 @@ All enforcement actions are logged with timestamps, user SIDs, and details:
 - Forces the user off the system
 - Logs a `CLOCK_TAMPER` event with timestamps showing the time reversal
 
+### Account Switching and Lock Screen
+- Usage tracking pauses while the user is switched to another account or the screen is locked (checked every 60 seconds)
+- An unlocked session keeps counting even if nobody is at the computer
+- Schedule windows still apply to a paused session: it is logged off when its allowed hours end
+
 ### Sleep/Wake Awareness
 - Usage tracking pauses when the system enters sleep mode
 - Resumes accurately on wake — sleep time is not counted against the user
@@ -284,7 +289,7 @@ Navigate to `C:\Program Files\ParentalControl\` and run `uninst000.exe`. This wi
 
 1. **Startup** — The service initializes the SQLite database, recovers any existing active sessions, and begins the 60-second monitoring loop.
 2. **Session Change** — When a user logs on, the service checks their restrictions. If the user is outside their schedule or has exhausted their daily limit, login is denied (forced logoff). Otherwise, the session is tracked.
-3. **Monitoring Loop** — Every 60 seconds, the service iterates over all active sessions. For each restricted user, it increments their daily usage and checks limits. Violations trigger a forced logoff.
+3. **Monitoring Loop** — Every 60 seconds, the service iterates over all active sessions. Unless the session is locked or switched away, it increments the user's daily usage. For each restricted user it then checks limits. Violations trigger a forced logoff.
 4. **Logoff** — When a user logs off (or is forced off), accumulated session time is flushed to the database.
 5. **Sleep/Wake** — On system sleep, all session times are flushed and tracking pauses. On wake, tracking resumes without counting sleep time.
 

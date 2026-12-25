@@ -13,6 +13,41 @@ public static class SessionManager
             false);
     }
 
+    /// <summary>
+    /// True while the session is on screen and unlocked. False after switching to another account
+    /// or locking. If Windows cannot tell, the session counts as in use, so limits still apply.
+    /// </summary>
+    public static bool IsInUse(int sessionId)
+    {
+        if (!NativeMethods.WTSQuerySessionInformationW(
+                NativeMethods.WTS_CURRENT_SERVER_HANDLE,
+                sessionId,
+                NativeMethods.WTS_INFO_CLASS.WTSSessionInfoEx,
+                out var buffer,
+                out var size))
+        {
+            return true;
+        }
+
+        try
+        {
+            // WTSINFOEXW: Level (+0), then 8-byte aligned level 1 data:
+            // SessionId (+8), SessionState (+12), SessionFlags (+16)
+            if (size < 20 || Marshal.ReadInt32(buffer) != 1) return true;
+            return IsInUse(
+                (NativeMethods.WTS_CONNECTSTATE_CLASS)Marshal.ReadInt32(buffer, 12),
+                Marshal.ReadInt32(buffer, 16));
+        }
+        finally
+        {
+            NativeMethods.WTSFreeMemory(buffer);
+        }
+    }
+
+    internal static bool IsInUse(NativeMethods.WTS_CONNECTSTATE_CLASS state, int sessionFlags) =>
+        state == NativeMethods.WTS_CONNECTSTATE_CLASS.WTSActive &&
+        sessionFlags != NativeMethods.WTS_SESSIONSTATE_LOCK;
+
     public static string? GetSessionUsername(int sessionId)
     {
         if (!NativeMethods.WTSQuerySessionInformationW(

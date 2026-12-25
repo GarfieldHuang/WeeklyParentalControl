@@ -8,6 +8,8 @@ using ParentalControl.Admin.Views;
 using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
+using ParentalControl.Core.Platform;
+using ParentalControl.Service;
 using Xunit;
 
 namespace ParentalControl.Tests;
@@ -148,6 +150,39 @@ public sealed class WeeklyLimitTests : IDisposable
         var parsed = row.TryParse(out var error);
         Assert.Equal(valid, parsed is not null);
         if (!valid) Assert.StartsWith("Friday:", error);
+    }
+
+    [Theory]
+    [InlineData(0, 1, true)]    // active, unlocked
+    [InlineData(0, 0, false)]   // active, locked
+    [InlineData(4, 1, false)]   // switched to another account
+    [InlineData(4, 0, false)]
+    [InlineData(0, -1, true)]   // lock state unknown: keep counting
+    public void Session_is_in_use_only_when_active_and_unlocked(int state, int flags, bool expected) =>
+        Assert.Equal(expected, SessionManager.IsInUse((NativeMethods.WTS_CONNECTSTATE_CLASS)state, flags));
+
+    [Fact]
+    public void Time_is_not_charged_while_switched_away_or_locked()
+    {
+        DatabaseManager.Initialize();
+        var user = UserRepository.Upsert("S-1", "a", true);
+        var tracker = new SessionTracker(new Serilog.LoggerConfiguration().CreateLogger());
+        var start = Monday.AddHours(12);
+        const int session = 987654;
+        tracker.Track(new ActiveSession(session, "S-1", "a", start));
+
+        int Used() => UsageRepository.GetUsage(user.Id, DateOnly.FromDateTime(start))?.MinutesUsed ?? 0;
+        void Tick(int from, int to, bool inUse)
+        {
+            for (var m = from; m <= to; m++) tracker.TickAllSessions(start.AddMinutes(m), _ => inUse);
+        }
+
+        Tick(1, 3, true);
+        Assert.Equal(3, Used());
+        Tick(4, 30, false);
+        Assert.Equal(3, Used());
+        Tick(31, 32, true); // the 27 paused minutes are not charged afterwards
+        Assert.Equal(5, Used());
     }
 
     [Fact]
