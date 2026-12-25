@@ -114,33 +114,72 @@
 
                 <md:Card Padding="20" Margin="0,0,0,24" md:ElevationAssist.Elevation="Dp2">
                     <StackPanel>
-                        <Grid>
+                        <TextBlock Text="Each day has its own limit. 0 minutes blocks the whole day; end time 24:00 means until midnight."
+                                   Opacity="0.6" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,4">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="200" />
-                                <ColumnDefinition Width="16" />
-                                <ColumnDefinition Width="200" />
-                                <ColumnDefinition Width="16" />
-                                <ColumnDefinition Width="200" />
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="160" />
+                                <ColumnDefinition Width="160" />
+                                <ColumnDefinition Width="160" />
                             </Grid.ColumnDefinitions>
-
-                            <TextBox Grid.Column="0"
-                                     md:HintAssist.Hint="Daily Usage (minutes)"
-                                     md:HintAssist.IsFloating="True"
-                                     Text="{Binding DailyMinutes, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource MaterialDesignOutlinedTextBox}" />
-
-                            <TextBox Grid.Column="2"
-                                     md:HintAssist.Hint="Schedule Start (HH:mm)"
-                                     md:HintAssist.IsFloating="True"
-                                     Text="{Binding ScheduleStart, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource MaterialDesignOutlinedTextBox}" />
-
-                            <TextBox Grid.Column="4"
-                                     md:HintAssist.Hint="Schedule End (HH:mm)"
-                                     md:HintAssist.IsFloating="True"
-                                     Text="{Binding ScheduleEnd, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                            <TextBlock Grid.Column="0" Text="DAY" FontSize="10" Opacity="0.5" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="MINUTES PER DAY" FontSize="10" Opacity="0.5" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="2" Text="ALLOWED FROM (HH:MM)" FontSize="10" Opacity="0.5" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="3" Text="ALLOWED UNTIL (HH:MM)" FontSize="10" Opacity="0.5" FontWeight="SemiBold" />
                         </Grid>
+
+                        <ItemsControl ItemsSource="{Binding Days}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="130" />
+                                            <ColumnDefinition Width="160" />
+                                            <ColumnDefinition Width="160" />
+                                            <ColumnDefinition Width="160" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{Binding DayName}"
+                                                   FontSize="14" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                                            <Setter Property="FontWeight" Value="Bold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBox Grid.Column="1" Margin="0,0,16,0"
+                                                 Text="{Binding Minutes, UpdateSourceTrigger=PropertyChanged}"
+                                                 AutomationProperties.Name="Minutes per day"
+                                                 Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                                 Padding="8,6" />
+                                        <TextBox Grid.Column="2" Margin="0,0,16,0"
+                                                 Text="{Binding Start, UpdateSourceTrigger=PropertyChanged}"
+                                                 AutomationProperties.Name="Allowed from"
+                                                 Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                                 Padding="8,6" />
+                                        <TextBox Grid.Column="3" Margin="0,0,16,0"
+                                                 Text="{Binding End, UpdateSourceTrigger=PropertyChanged}"
+                                                 AutomationProperties.Name="Allowed until"
+                                                 Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                                 Padding="8,6" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Copy Monday to Tue-Fri"
+                                    Command="{Binding CopyMondayToWeekdaysCommand}"
+                                    Style="{StaticResource MaterialDesignFlatButton}" />
+                            <Button Content="Copy Monday to all days"
+                                    Command="{Binding CopyMondayToAllCommand}"
+                                    Style="{StaticResource MaterialDesignFlatButton}" />
+                        </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
                             <Button Content="Set Limits"

@@ -1,4 +1,10 @@
-# Parental Control for Windows
+# Weekly Parental Control for Windows
+
+> Fork of [robertpin/WindowsParentalControl](https://github.com/robertpin/WindowsParentalControl) (MIT).
+> It adds **separate limits for each day of the week**: an administrator sets the daily minutes and the
+> allowed hours of every standard local account from Monday to Sunday.
+>
+> 繁體中文：由系統管理員替其他本機標準帳號設定週一到週日各自的可用分鐘數與時段，時間到自動登出。
 
 > **Vibe Coded Disclaimer**
 >
@@ -6,7 +12,9 @@
 
 ## Download
 
-Download the latest installer (`ParentalControlSetup.exe`) from the [GitHub Releases page](https://github.com/robertpin/WindowsParentalControl/releases). Run it as administrator and follow the on-screen instructions.
+Build the installer with `.\build.ps1` (see below), then run `installer\Output\ParentalControlSetup.exe` as administrator. The releases of the original project do not include weekly limits.
+
+Installing over version 1.0 keeps existing settings: the old daily limit is copied to all seven days.
 
 ---
 
@@ -28,13 +36,15 @@ Parental Control is a **Windows desktop application** that lets administrators e
 - Administrator accounts are protected — they cannot be restricted (displayed as read-only in the UI)
 
 ### Daily Time Limits
-- Set a maximum number of minutes per day for each user (default: 120 minutes)
+- Set a maximum number of minutes for each day of the week, Monday to Sunday, per user (default: 120 minutes)
+- `0` minutes blocks that day completely
+- Copy Monday's settings to Tuesday-Friday or to the whole week
 - Usage is tracked in real time, accumulating every 60 seconds
 - Administrators can directly edit a user's current daily usage from the Admin UI (useful for granting extra time or correcting usage)
 - Resets automatically at midnight
 
 ### Schedule Windows
-- Define allowed hours for each user (e.g., 08:00 to 22:00)
+- Define allowed hours for each day of the week (e.g., Monday 17:00 to 20:00, Saturday 09:00 to 24:00)
 - Users are forcefully logged off if they are still logged in when their schedule window closes
 - Login attempts outside the schedule window are denied
 
@@ -287,7 +297,7 @@ The Admin UI and the Service both read/write the same SQLite database at `C:\Pro
 | Table | Purpose |
 |---|---|
 | `users` | Local Windows users (SID, username, restricted flag) |
-| `limits` | Per-user limit config (daily minutes, schedule start/end) |
+| `weekly_limits` | Limits per user and day of the week (daily minutes, schedule start/end) |
 | `usage` | Daily usage records (user, date, minutes used) |
 | `events` | Audit log of all enforcement events |
 

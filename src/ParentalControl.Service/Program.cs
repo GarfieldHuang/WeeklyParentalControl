@@ -29,6 +29,6 @@ builder.Services.AddSingleton<IHostLifetime>(sp =>
 var host = builder.Build();
 
 var sessionTracker = host.Services.GetRequiredService<SessionTracker>();
-sessionTracker.Initialize();
+sessionTracker.SyncSessions();
 
 host.Run();

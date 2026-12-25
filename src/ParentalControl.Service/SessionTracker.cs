@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
@@ -21,12 +22,16 @@ public sealed class SessionTracker
 
     public IReadOnlyDictionary<int, ActiveSession> ActiveSessions => _activeSessions;
 
-    public void Initialize()
+    /// <summary>
+    /// Starts tracking active sessions that are not tracked yet: those open before the service
+    /// started, and those that are still there after a forced logoff failed.
+    /// </summary>
+    public void SyncSessions()
     {
         var sessions = SessionManager.GetActiveSessions();
         foreach (var (sessionId, username, sid) in sessions)
         {
-            if (sid is null) continue;
+            if (sid is null || _activeSessions.ContainsKey(sessionId)) continue;
 
             var user = UserRepository.GetBySid(sid);
             if (user is null)
@@ -35,7 +40,7 @@ public sealed class SessionTracker
             }
 
             _activeSessions.TryAdd(sessionId, new ActiveSession(sessionId, sid, username, DateTime.Now));
-            _logger.Information("Recovered existing session: {Username} (SID: {Sid}) on session {SessionId}",
+            _logger.Information("Tracking existing session: {Username} (SID: {Sid}) on session {SessionId}",
                 username, sid, sessionId);
         }
     }
@@ -66,11 +71,12 @@ public sealed class SessionTracker
         }
 
         var limit = LimitRepository.GetByUserId(user.Id);
-        UsageRecord? usage = null;
+        var now = DateTime.Now;
+        var minutesUsed = UsageRepository.GetUsage(user.Id, DateOnly.FromDateTime(now))?.MinutesUsed ?? 0;
         if (limit is not null)
         {
-            var now = TimeOnly.FromDateTime(DateTime.Now);
-            if (now < limit.ScheduleStart || now >= limit.ScheduleEnd)
+            var decision = AccessPolicy.Evaluate(limit, now, minutesUsed);
+            if (decision == AccessDecision.OutsideSchedule)
             {
                 _logger.Information("Login denied (outside schedule): {Username}", username);
                 EventRepository.LogEvent(sid, EventType.LOGIN_DENIED, "Outside allowed schedule");
@@ -78,9 +84,7 @@ public sealed class SessionTracker
                 return;
             }
 
-            var today = DateOnly.FromDateTime(DateTime.Now);
-            usage = UsageRepository.GetUsage(user.Id, today);
-            if (usage is not null && usage.MinutesUsed >= limit.DailyMinutes)
+            if (decision == AccessDecision.LimitReached)
             {
                 _logger.Information("Login denied (limit reached): {Username}", username);
                 EventRepository.LogEvent(sid, EventType.LOGIN_DENIED, "Daily limit already reached");
@@ -94,7 +98,7 @@ public sealed class SessionTracker
         var loginDetail = "";
         if (limit is not null)
         {
-            var remaining = limit.DailyMinutes - (usage?.MinutesUsed ?? 0);
+            var remaining = limit.ForDay(now.DayOfWeek).DailyMinutes - minutesUsed;
             loginDetail = $"Remaining: {remaining / 60}h {remaining % 60}m";
         }
         EventRepository.LogEvent(sid, EventType.LOGIN, loginDetail);
@@ -162,7 +166,7 @@ public sealed class SessionTracker
                     if (limit is not null)
                     {
                         var lockDate = DateOnly.FromDateTime(now);
-                        UsageRepository.AddMinutes(clockUser.Id, lockDate, limit.DailyMinutes);
+                        UsageRepository.AddMinutes(clockUser.Id, lockDate, limit.ForDay(now.DayOfWeek).DailyMinutes);
                         EventRepository.LogEvent(session.UserSid, EventType.CLOCK_TAMPER,
                             $"Clock went backwards: {session.LastTick:HH:mm:ss} → {now:HH:mm:ss}. Locked for today.");
                         SessionManager.ForceLogoff(sessionId);

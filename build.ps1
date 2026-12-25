@@ -23,6 +23,10 @@ $srcDir     = Join-Path $repoRoot "src"
 $publishDir = Join-Path $repoRoot "publish"
 $issFile    = Join-Path $repoRoot "installer\ParentalControl.iss"
 
+# winget installs Inno Setup per user
+$userInnoSetup = Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"
+if (-not (Test-Path $InnoSetupPath) -and (Test-Path $userInnoSetup)) { $InnoSetupPath = $userInnoSetup }
+
 # Verify Inno Setup is installed
 if (-not (Test-Path $InnoSetupPath)) {
     Write-Error "Inno Setup compiler not found at '$InnoSetupPath'. Install from https://jrsoftware.org/isdownload.php or pass -InnoSetupPath."

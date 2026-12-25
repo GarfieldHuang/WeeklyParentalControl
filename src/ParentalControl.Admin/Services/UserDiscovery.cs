@@ -18,7 +18,8 @@ public static class UserDiscovery
 
         using var context = new PrincipalContext(ContextType.Machine);
         using var searcher = new PrincipalSearcher(new UserPrincipal(context));
-        using var adminGroup = GroupPrincipal.FindByIdentity(context, "Administrators");
+        using var adminGroup = GroupPrincipal.FindByIdentity(
+            context, IdentityType.Sid, "S-1-5-32-544"); // Administrators, whatever the Windows language
 
         var adminMembers = adminGroup?.GetMembers().ToList() ?? [];
 

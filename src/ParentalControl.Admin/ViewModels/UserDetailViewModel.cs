@@ -14,14 +14,9 @@ public partial class UserDetailViewModel : ObservableObject
 
     public UserRow User { get; }
 
-    [ObservableProperty]
-    private int _dailyMinutes = 120;
-
-    [ObservableProperty]
-    private string _scheduleStart = "08:00";
-
-    [ObservableProperty]
-    private string _scheduleEnd = "22:00";
+    /// <summary>Monday to Sunday.</summary>
+    public IReadOnlyList<DayLimitRow> Days { get; } =
+        LimitConfig.WeekDays.Select(d => new DayLimitRow(d)).ToList();
 
     [ObservableProperty]
     private int _editableUsageMinutes;
@@ -89,41 +84,38 @@ public partial class UserDetailViewModel : ObservableObject
     [RelayCommand]
     private void SetLimits()
     {
-        if (!TimeOnly.TryParse(ScheduleStart, out var start) ||
-            !TimeOnly.TryParse(ScheduleEnd, out var end))
+        var config = new LimitConfig { UserId = User.Id };
+        foreach (var row in Days)
         {
-            MessageBox.Show("Invalid time format. Use HH:mm (e.g., 08:00).", "Validation Error",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            var day = row.TryParse(out var error);
+            if (day is null)
+            {
+                MessageBox.Show(error, "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            config.Days.Add(day);
         }
 
-        if (start >= end)
-        {
-            MessageBox.Show("Schedule start must be before schedule end.", "Validation Error",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        if (DailyMinutes < 1 || DailyMinutes > 1440)
-        {
-            MessageBox.Show("Daily minutes must be between 1 and 1440 (24 hours).", "Validation Error",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        LimitRepository.Upsert(new LimitConfig
-        {
-            UserId = User.Id,
-            DailyMinutes = DailyMinutes,
-            ScheduleStart = start,
-            ScheduleEnd = end
-        });
+        LimitRepository.Upsert(config);
         UserRepository.SetRestricted(User.Id, true);
         User.IsRestricted = true;
         User.RefreshLimits();
 
         MessageBox.Show("Limits saved successfully.", "Success",
             MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    /// <summary>Copies Monday to Tuesday-Friday. Nothing is saved until Set Limits.</summary>
+    [RelayCommand]
+    private void CopyMondayToWeekdays() => CopyMondayTo(d => d is not (DayOfWeek.Saturday or DayOfWeek.Sunday));
+
+    [RelayCommand]
+    private void CopyMondayToAll() => CopyMondayTo(_ => true);
+
+    private void CopyMondayTo(Func<DayOfWeek, bool> include)
+    {
+        foreach (var row in Days.Skip(1).Where(r => include(r.Day)))
+            row.CopyFrom(Days[0]);
     }
 
     [RelayCommand]
@@ -138,25 +130,18 @@ public partial class UserDetailViewModel : ObservableObject
         UserRepository.SetRestricted(User.Id, false);
         User.IsRestricted = false;
         User.RefreshLimits();
-
-        DailyMinutes = 120;
-        ScheduleStart = "08:00";
-        ScheduleEnd = "22:00";
+        LoadLimitFields();
     }
 
     private void LoadLimitFields()
     {
-        if (User.DailyMinutes.HasValue)
+        var config = LimitRepository.GetByUserId(User.Id);
+        foreach (var row in Days)
         {
-            DailyMinutes = User.DailyMinutes.Value;
-            ScheduleStart = User.ScheduleStart ?? "08:00";
-            ScheduleEnd = User.ScheduleEnd ?? "22:00";
-        }
-        else
-        {
-            DailyMinutes = 120;
-            ScheduleStart = "08:00";
-            ScheduleEnd = "22:00";
+            if (config is not null)
+                row.Load(config.ForDay(row.Day));
+            else
+                row.CopyFrom(new DayLimitRow(row.Day));
         }
     }
 }

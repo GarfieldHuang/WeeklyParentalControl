@@ -6,7 +6,8 @@ namespace ParentalControl.Core.Data;
 
 public static class DatabaseManager
 {
-    private const string DataDirectory = @"C:\ProgramData\ParentalControl";
+    // Only tests change this.
+    internal static string DataDirectory { get; set; } = @"C:\ProgramData\ParentalControl";
     private const string DatabaseFileName = "data.db";
     public const int RetentionDays = 30;
 
@@ -52,11 +53,14 @@ public static class DatabaseManager
                 is_restricted INTEGER NOT NULL DEFAULT 0
             );
 
-            CREATE TABLE IF NOT EXISTS limits (
-                user_id INTEGER PRIMARY KEY,
-                daily_minutes INTEGER NOT NULL DEFAULT 120,
-                schedule_start TEXT NOT NULL DEFAULT '08:00',
-                schedule_end TEXT NOT NULL DEFAULT '22:00',
+            -- day_of_week follows System.DayOfWeek: 0 = Sunday ... 6 = Saturday
+            CREATE TABLE IF NOT EXISTS weekly_limits (
+                user_id INTEGER NOT NULL,
+                day_of_week INTEGER NOT NULL CHECK (day_of_week BETWEEN 0 AND 6),
+                daily_minutes INTEGER NOT NULL,
+                schedule_start TEXT NOT NULL,
+                schedule_end TEXT NOT NULL,
+                PRIMARY KEY (user_id, day_of_week),
                 FOREIGN KEY (user_id) REFERENCES users(id)
             );
 
@@ -80,6 +84,35 @@ public static class DatabaseManager
             CREATE INDEX IF NOT EXISTS idx_events_user_timestamp ON events (user_sid, timestamp);
             """;
         schemaCmd.ExecuteNonQuery();
+
+        MigrateSingleDailyLimit(connection);
+    }
+
+    /// <summary>
+    /// Versions before 1.1 stored one limit per user in "limits". Copy it to all seven days,
+    /// then drop the old table so removed limits cannot come back.
+    /// </summary>
+    private static void MigrateSingleDailyLimit(SqliteConnection connection)
+    {
+        // Immediate transaction: the service and the admin UI may start at the same time.
+        using var transaction = connection.BeginTransaction();
+
+        using var existsCmd = connection.CreateCommand();
+        existsCmd.Transaction = transaction;
+        existsCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'limits'";
+        if ((long)existsCmd.ExecuteScalar()! == 0) return;
+
+        using var migrateCmd = connection.CreateCommand();
+        migrateCmd.Transaction = transaction;
+        migrateCmd.CommandText = """
+            WITH RECURSIVE days(d) AS (SELECT 0 UNION ALL SELECT d + 1 FROM days WHERE d < 6)
+            INSERT OR IGNORE INTO weekly_limits (user_id, day_of_week, daily_minutes, schedule_start, schedule_end)
+            SELECT user_id, d, daily_minutes, schedule_start, schedule_end FROM limits CROSS JOIN days;
+
+            DROP TABLE limits;
+            """;
+        migrateCmd.ExecuteNonQuery();
+        transaction.Commit();
     }
 
     public static SqliteConnection CreateConnection()

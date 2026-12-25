@@ -23,6 +23,7 @@ public partial class UserRow : ObservableObject
 
     public string UserType => IsAdmin ? "Administrator" : "Standard User";
 
+    // Limit and schedule shown here are today's; the other days are on the detail page.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LimitSummary))]
     private int? _dailyMinutes;
@@ -45,8 +46,9 @@ public partial class UserRow : ObservableObject
         {
             if (!DailyMinutes.HasValue) return "No limits";
             var total = DailyMinutes.Value;
+            if (total == 0) return "Not allowed today";
             var remaining = Math.Max(0, total - TodayMinutesUsed);
-            return $"{FormatMinutes(total)} / day ({FormatMinutes(remaining)} remaining)";
+            return $"{FormatMinutes(total)} today ({FormatMinutes(remaining)} remaining)";
         }
     }
 
@@ -91,27 +93,15 @@ public partial class UserRow : ObservableObject
             IsAdmin = false
         };
 
-        var limit = LimitRepository.GetByUserId(user.Id);
-        if (limit is not null)
-        {
-            row.DailyMinutes = limit.DailyMinutes;
-            row.ScheduleStart = limit.ScheduleStart.ToString("HH:mm");
-            row.ScheduleEnd = limit.ScheduleEnd.ToString("HH:mm");
-        }
-
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        var usage = UsageRepository.GetUsage(user.Id, today);
-        if (usage is not null)
-        {
-            row.TodayMinutesUsed = usage.MinutesUsed;
-        }
+        row.RefreshLimits();
+        row.RefreshUsage();
 
         return row;
     }
 
     public void RefreshLimits()
     {
-        var limit = LimitRepository.GetByUserId(Id);
+        var limit = LimitRepository.GetByUserId(Id)?.ForDay(DateTime.Now.DayOfWeek);
         if (limit is not null)
         {
             DailyMinutes = limit.DailyMinutes;

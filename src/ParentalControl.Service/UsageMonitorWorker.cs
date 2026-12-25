@@ -1,3 +1,4 @@
+using ParentalControl.Core;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
@@ -51,10 +52,11 @@ public sealed class UsageMonitorWorker : BackgroundService
 
     private void ProcessTick()
     {
+        _sessionTracker.SyncSessions();
         _sessionTracker.TickAllSessions();
 
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        var now = TimeOnly.FromDateTime(DateTime.Now);
+        var now = DateTime.Now;
+        var today = DateOnly.FromDateTime(now);
 
         foreach (var (sessionId, session) in _sessionTracker.ActiveSessions)
         {
@@ -64,28 +66,38 @@ public sealed class UsageMonitorWorker : BackgroundService
             var limit = LimitRepository.GetByUserId(user.Id);
             if (limit is null) continue;
 
-            var usage = UsageRepository.GetUsage(user.Id, today);
-            if (usage is not null && usage.MinutesUsed >= limit.DailyMinutes)
+            var dayLimit = limit.ForDay(now.DayOfWeek);
+            var minutesUsed = UsageRepository.GetUsage(user.Id, today)?.MinutesUsed ?? 0;
+            var decision = AccessPolicy.Evaluate(limit, now, minutesUsed);
+            if (decision == AccessDecision.LimitReached)
             {
                 _logger.Information("Daily limit reached for {Username} ({MinutesUsed}/{DailyMinutes} min)",
-                    session.Username, usage.MinutesUsed, limit.DailyMinutes);
+                    session.Username, minutesUsed, dayLimit.DailyMinutes);
                 EventRepository.LogEvent(session.UserSid, EventType.LIMIT_REACHED,
-                    $"Used {usage.MinutesUsed} of {limit.DailyMinutes} minutes");
-                SessionManager.ForceLogoff(sessionId);
+                    $"Used {minutesUsed} of {dayLimit.DailyMinutes} minutes ({now.DayOfWeek})");
+                ForceLogoff(sessionId, session.Username);
                 EventRepository.LogEvent(session.UserSid, EventType.FORCED_LOGOUT, "Daily limit reached");
                 _sessionTracker.RemoveSession(sessionId);
                 continue;
             }
 
-            if (now < limit.ScheduleStart || now >= limit.ScheduleEnd)
+            if (decision == AccessDecision.OutsideSchedule)
             {
                 _logger.Information("Outside allowed schedule for {Username} (allowed {Start}-{End})",
-                    session.Username, limit.ScheduleStart, limit.ScheduleEnd);
-                SessionManager.ForceLogoff(sessionId);
+                    session.Username, dayLimit.ScheduleStart, dayLimit.ScheduleEnd);
+                ForceLogoff(sessionId, session.Username);
                 EventRepository.LogEvent(session.UserSid, EventType.FORCED_LOGOUT, "Outside allowed schedule");
                 _sessionTracker.RemoveSession(sessionId);
             }
         }
+    }
+
+    private void ForceLogoff(int sessionId, string username)
+    {
+        // If this fails, SyncSessions picks the session up again on the next tick.
+        if (!SessionManager.ForceLogoff(sessionId))
+            _logger.Error("Could not log off {Username} (session {SessionId}); retrying on the next tick",
+                username, sessionId);
     }
 
     private void RunCleanupIfNeeded()

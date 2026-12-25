@@ -67,7 +67,14 @@ public static class UserRepository
     {
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM users WHERE sid = @sid";
+        // Foreign keys are enforced, so dependent rows go first.
+        cmd.CommandText = """
+            BEGIN IMMEDIATE;
+            DELETE FROM weekly_limits WHERE user_id IN (SELECT id FROM users WHERE sid = @sid);
+            DELETE FROM usage WHERE user_id IN (SELECT id FROM users WHERE sid = @sid);
+            DELETE FROM users WHERE sid = @sid;
+            COMMIT;
+            """;
         cmd.Parameters.AddWithValue("@sid", sid);
         cmd.ExecuteNonQuery();
     }
